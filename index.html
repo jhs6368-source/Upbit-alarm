@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0b0e14">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Upbit Pulse">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%232563eb'/%3E%3Cpath d='M44 128L82 90L110 118L148 64' stroke='white' stroke-width='16' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='148' cy='64' r='10' fill='white'/%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%232563eb'/%3E%3Cpath d='M44 128L82 90L110 118L148 64' stroke='white' stroke-width='16' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='148' cy='64' r='10' fill='white'/%3E%3C/svg%3E">
+    <link rel="manifest" id="pwa-manifest">
+    <title>Upbit Trend Pulse - 실시간 코인 추세 분석 & 매매 시그널</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    },
+                    colors: {
+                        upbit: {
+                            bg: '#0b0e14',
+                            card: '#131722',
+                            border: '#242938',
+                            up: '#d24f45',    /* 한국 거래소 기준 상승: 빨강 */
+                            down: '#1261c4',  /* 한국 거래소 기준 하락: 파랑 */
+                            accent: '#2962ff'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0e14;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b0e14; }
+        ::-webkit-scrollbar-thumb { background: #2d3748; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4a5568; }
+        
+        /* 실시간 가격 변동 깜빡임 효과 */
+        @keyframes flashUp {
+            0% { background-color: rgba(210, 79, 69, 0.28); }
+            100% { background-color: transparent; }
+        }
+        @keyframes flashDown {
+            0% { background-color: rgba(18, 97, 196, 0.28); }
+            100% { background-color: transparent; }
+        }
+        .flash-up { animation: flashUp 0.8s ease-out; }
+        .flash-down { animation: flashDown 0.8s ease-out; }
+        
+        .pulse-dot {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: pulseGreen 2s infinite;
+        }
+        @keyframes pulseGreen {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-600 selection:text-white">
+
+    <!-- 상단 내비게이션 바 -->
+    <header class="sticky top-0 z-30 border-b border-upbit-border bg-upbit-bg/90 backdrop-blur-md">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div class="flex h-16 items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg shadow-blue-500/20">
+                        <i data-lucide="activity" class="h-5 w-5 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                            Upbit Trend Pulse
+                            <span class="hidden sm:inline-block rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-400 border border-blue-500/20">시총 TOP 10</span>
+                        </h1>
+                        <p class="text-[11px] text-slate-400 hidden sm:block">실시간 추세(MA/RSI) 기반 매수·매도 시그널 분석기</p>
+                    </div>
+                </div>
+
+                <!-- 상태 표시 및 컨트롤 -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <div id="connectionBadge" class="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/20">
+                        <span id="statusDot" class="h-2 w-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                        <span id="statusText">업비트 연동 중</span>
+                    </div>
+
+                    <button id="notifToggleBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer" title="강력 매수/매도 브라우저 알림 받기">
+                        <i data-lucide="bell-off" class="h-3.5 w-3.5" id="notifIcon"></i>
+                        <span class="hidden sm:inline" id="notifText">알림 꺼짐</span>
+                    </button>
+                    
+                    <button id="refreshBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer">
+                        <i data-lucide="refresh-cw" class="h-3.5 w-3.5" id="refreshIcon"></i>
+                        <span class="hidden sm:inline">새로고침</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨테이너 -->
+    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+
+        <!-- 알림 배너 (투자 유의사항) -->
+        <div class="rounded-2xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 flex items-start gap-3">
+            <i data-lucide="alert-triangle" class="h-4 w-4 text-amber-400 shrink-0 mt-0.5"></i>
+            <p class="text-xs text-amber-200/90 leading-relaxed">
+                <strong>투자 유의사항:</strong> 본 앱의 매수·매도 추천은 업비트 5분봉 기준 <strong>단기/중기 이동평균선(MA5/MA20) 교차 및 RSI(14)</strong> 지표를 활용한 기술적 분석 시그널입니다. 실제 투자 결정 및 손익에 대한 책임은 투자자 본인에게 있습니다.
+            </p>
+        </div>
+
+        <!-- 상단 요약 KPI 카드 -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="rounded-2xl border border-upbit-border bg-upbit-card p-4 shadow-sm">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+                    <span>매수 추천 종목</span>
+                    <i data-lucide="trending-up" class="h-4 w-4 text-upbit-up"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="buyCount" class="text-2xl font-bold text-upbit-up">0</span>
+                    <span class="text-xs text-slate-400">개 종목</span>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-upbit-border bg-upbit-card p-4 shadow-sm">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+                    <span>매도 추천 종목</span>
+                    <i data-lucide="trending-down" class="h-4 w-4 text-upbit-down"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="sellCount" class="text-2xl font-bold text-upbit-down">0</span>
+                    <span class="text-xs text-slate-400">개 종목</span>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-upbit-border bg-upbit-card p-4 shadow-sm">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+                    <span>관망 / 횡보 종목</span>
+                    <i data-lucide="minus" class="h-4 w-4 text-slate-400"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="holdCount" class="text-2xl font-bold text-slate-200">0</span>
+                    <span class="text-xs text-slate-400">개 종목</span>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-upbit-border bg-upbit-card p-4 shadow-sm">
+                <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+                    <span>시장 평균 RSI</span>
+                    <i data-lucide="gauge" class="h-4 w-4 text-blue-400"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="avgRsi" class="text-2xl font-bold text-white">--</span>
+                    <span id="marketMood" class="text-xs font-medium text-slate-400">분석 중</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 필터 및 검색 -->
+        <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                <button data-filter="ALL" class="filter-btn active rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-blue-600 text-white whitespace-nowrap cursor-pointer">
+                    전체 보기 (10)
+                </button>
+                <button data-filter="BUY" class="filter-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-upbit-card border border-upbit-border text-slate-300 hover:bg-slate-800 whitespace-nowrap cursor-pointer">
+                    🔴 매수 시그널
+                </button>
+                <button data-filter="SELL" class="filter-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-upbit-card border border-upbit-border text-slate-300 hover:bg-slate-800 whitespace-nowrap cursor-pointer">
+                    🔵 매도 시그널
+                </button>
+                <button data-filter="HOLD" class="filter-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-upbit-card border border-upbit-border text-slate-300 hover:bg-slate-800 whitespace-nowrap cursor-pointer">
+                    ⚪ 관망
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-400">
+                <div class="flex items-center bg-upbit-card border border-upbit-border rounded-xl p-0.5">
+                    <button data-tf="1" class="tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer">1분봉</button>
+                    <button data-tf="5" class="tf-btn active px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors cursor-pointer">5분봉</button>
+                    <button data-tf="15" class="tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer">15분봉</button>
+                </div>
+                <span id="lastUpdated" class="hidden md:inline">최근 업데이트: --:--:--</span>
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" id="autoUpdateToggle" checked class="rounded border-slate-600 bg-slate-800 text-blue-600 focus:ring-blue-500">
+                    <span>실시간 갱신 (5초)</span>
+                </label>
+            </div>
+        </section>
+
+        <!-- 종목 리스트 테이블 (데스크톱 & 태블릿) / 카드 (모바일) -->
+        <section class="rounded-2xl border border-upbit-border bg-upbit-card overflow-hidden shadow-lg">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-upbit-border bg-slate-900/50 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            <th class="px-4 py-3.5">종목명 (시총 상위)</th>
+                            <th class="px-4 py-3.5 text-right">현재가 (KRW)</th>
+                            <th class="px-4 py-3.5 text-right">전일 대비</th>
+                            <th class="px-4 py-3.5 text-center hidden md:table-cell">추세선 (5분봉)</th>
+                            <th class="px-4 py-3.5 text-center hidden sm:table-cell">RSI (14)</th>
+                            <th class="px-4 py-3.5 text-center">실시간 추천</th>
+                            <th class="px-4 py-3.5 hidden lg:table-cell">분석 근거</th>
+                        </tr>
+                    </thead>
+                    <tbody id="coinTableBody" class="divide-y divide-upbit-border text-sm">
+                        <!-- 자바스크립트로 동적 렌더링 -->
+                        <tr>
+                            <td colspan="7" class="px-4 py-12 text-center text-slate-400">
+                                <div class="flex flex-col items-center gap-2">
+                                    <i data-lucide="loader-2" class="h-6 w-6 animate-spin text-blue-500"></i>
+                                    <span class="text-xs">업비트 실시간 시세 및 5분봉 추세 데이터를 분석하고 있습니다...</span>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 하단 실시간 시그널 알림 로그 -->
+        <section class="rounded-2xl border border-upbit-border bg-upbit-card p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i data-lucide="bell-ring" class="h-4 w-4 text-blue-400"></i>
+                    실시간 시그널 포착 로그
+                </h2>
+                <button id="clearLogBtn" class="text-[11px] text-slate-400 hover:text-slate-200 transition-colors cursor-pointer">로그 지우기</button>
+            </div>
+            <div id="signalLog" class="space-y-2 max-h-48 overflow-y-auto pr-1 text-xs">
+                <div class="text-slate-500 py-2">새로운 매수/매도 시그널이 포착되면 이곳에 표시됩니다.</div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 종목 상세 분석 모달 -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="w-full max-w-lg rounded-2xl border border-upbit-border bg-upbit-card shadow-2xl overflow-hidden animate-[fadeIn_0.2s_ease-out]">
+            <div class="flex items-center justify-between border-b border-upbit-border px-5 py-4">
+                <div>
+                    <h3 id="modalCoinName" class="text-lg font-bold text-white">비트코인 (KRW-BTC)</h3>
+                    <p id="modalCoinSub" class="text-xs text-slate-400">5분봉 추세 및 기술적 지표 상세 분석</p>
+                </div>
+                <button id="closeModalBtn" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer">
+                    <i data-lucide="x" class="h-5 w-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="flex items-center justify-between rounded-xl bg-slate-900/60 p-4 border border-upbit-border">
+                    <div>
+                        <span class="text-xs text-slate-400">현재가</span>
+                        <div id="modalPrice" class="text-2xl font-bold text-white mt-0.5">0 원</div>
+                    </div>
+                    <div id="modalSignalBadge" class="px-3 py-1.5 rounded-xl text-xs font-bold">
+                        관망
+                    </div>
+                </div>
+
+                <!-- 캔버스 차트 영역 -->
+                <div class="rounded-xl border border-upbit-border bg-slate-900/40 p-3">
+                    <div class="flex justify-between text-[11px] text-slate-400 mb-2">
+                        <span>최근 5분봉 가격 추이 (30캔들)</span>
+                        <span class="flex items-center gap-2">
+                            <span class="flex items-center gap-1"><span class="w-2 h-0.5 bg-amber-400 inline-block"></span>MA5</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-0.5 bg-blue-400 inline-block"></span>MA20</span>
+                        </span>
+                    </div>
+                    <div class="w-full h-44 relative">
+                        <canvas id="detailChart" class="w-full h-full"></canvas>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="rounded-xl bg-slate-900/60 p-3 border border-upbit-border">
+                        <div class="text-[11px] text-slate-400">RSI (14)</div>
+                        <div id="modalRsi" class="text-base font-bold text-white mt-1">--</div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900/60 p-3 border border-upbit-border">
+                        <div class="text-[11px] text-slate-400">단기 이평(MA5)</div>
+                        <div id="modalMa5" class="text-sm font-bold text-amber-400 mt-1">--</div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900/60 p-3 border border-upbit-border">
+                        <div class="text-[11px] text-slate-400">중기 이평(MA20)</div>
+                        <div id="modalMa20" class="text-sm font-bold text-blue-400 mt-1">--</div>
+                    </div>
+                </div>
+
+                <div class="rounded-xl bg-blue-500/10 border border-blue-500/20 p-3.5 text-xs text-blue-200 leading-relaxed" id="modalReason">
+                    분석 근거를 불러오는 중입니다.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Lucide 아이콘 초기화
+        lucide.createIcons();
+
+        // 업비트 기준 시가총액 상위 10개 주요 코인 목록
+        const TOP_COINS = [
+            { market: 'KRW-BTC', name: '비트코인', symbol: 'BTC', fallbackPrice: 138500000 },
+            { market: 'KRW-ETH', name: '이더리움', symbol: 'ETH', fallbackPrice: 4820000 },
+            { market: 'KRW-XRP', name: '리플', symbol: 'XRP', fallbackPrice: 3150 },
+            { market: 'KRW-SOL', name: '솔라나', symbol: 'SOL', fallbackPrice: 285000 },
+            { market: 'KRW-DOGE', name: '도지코인', symbol: 'DOGE', fallbackPrice: 520 },
+            { market: 'KRW-ADA', name: '에이다', symbol: 'ADA', fallbackPrice: 1280 },
+            { market: 'KRW-AVAX', name: '아발란체', symbol: 'AVAX', fallbackPrice: 58400 },
+            { market: 'KRW-TRX', name: '트론', symbol: 'TRX', fallbackPrice: 345 },
+            { market: 'KRW-SHIB', name: '시바이누', symbol: 'SHIB', fallbackPrice: 0.0365 },
+            { market: 'KRW-LINK', name: '체인링크', symbol: 'LINK', fallbackPrice: 34200 }
+        ];
+
+        // 앱 상태 관리
+        let coinDataMap = {};
+        let prevPrices = {};
+        let prevSignals = {};
+        let currentFilter = 'ALL';
+        let currentTimeframe = '5'; // 기본값: 5분봉
+        let notificationsEnabled = false;
+        let isSimulationMode = false;
+        let updateInterval = null;
+        let selectedMarket = null;
+
+        // 숫자 포맷팅 (원화)
+        function formatKRW(price) {
+            if (price >= 1000) return Math.round(price).toLocaleString('ko-KR');
+            if (price >= 100) return price.toFixed(1);
+            if (price >= 1) return price.toFixed(2);
+            return price.toFixed(4);
+        }
+
+        // 이동평균(MA) 계산
+        function calculateMA(prices, period) {
+            if (prices.length < period) return prices[prices.length - 1] || 0;
+            const slice = prices.slice(prices.length - period);
+            const sum = slice.reduce((a, b) => a + b, 0);
+            return sum / period;
+        }
+
+        // RSI(14) 계산
+        function calculateRSI(prices, period = 14) {
+            if (prices.length < period + 1) return 50;
+            let gains = 0;
+            let losses = 0;
+            for (let i = prices.length - period; i < prices.length; i++) {
+                const diff = prices[i] - prices[i - 1];
+                if (diff >= 0) gains += diff;
+                else losses += Math.abs(diff);
+            }
+            const avgGain = gains / period;
+            const avgLoss = losses / period;
+            if (avgLoss === 0) return 100;
+            const rs = avgGain / avgLoss;
+            return 100 - (100 / (1 + rs));
+        }
+
+        // 추세 및 매수/매도 시그널 분석 엔진
+        function analyzeSignal(closes) {
+            const ma5 = calculateMA(closes, 5);
+            const ma20 = calculateMA(closes, 20);
+            const rsi = calculateRSI(closes, 14);
+            const prevMa5 = calculateMA(closes.slice(0, -1), 5);
+            const prevMa20 = calculateMA(closes.slice(0, -1), 20);
+
+            const isGoldenCross = prevMa5 <= prevMa20 && ma5 > ma20;
+            const isDeadCross = prevMa5 >= prevMa20 && ma5 < ma20;
+            const isUptrend = ma5 > ma20;
+
+            let signal = 'HOLD';
+            let label = '관망';
+            let reason = '추세가 뚜렷하지 않으며 횡보 중입니다. 다음 방향성 확인이 필요합니다.';
+
+            if (isGoldenCross || (rsi <= 35 && isUptrend)) {
+                signal = 'STRONG_BUY';
+                label = '강력 매수';
+                reason = isGoldenCross
+                    ? `${currentTimeframe}분봉 골든크로스(MA5 > MA20) 발생! 강한 상승 추세 전환 시점입니다.`
+                    : `RSI 과매도 구간(${rsi.toFixed(1)})에서 반등 추세가 포착되었습니다.`;
+            } else if (isUptrend || rsi < 32) {
+                signal = 'BUY';
+                label = '매수 추천';
+                reason = isUptrend
+                    ? `단기 이평선이 중기 이평선 상단에서 상승 추세를 유지 중입니다. (RSI ${rsi.toFixed(1)})`
+                    : `단기 과매도 구간(RSI ${rsi.toFixed(1)}) 진입으로 기술적 반등이 기대됩니다.`;
+            } else if (isDeadCross || (rsi >= 72 && !isUptrend)) {
+                signal = 'STRONG_SELL';
+                label = '강력 매도';
+                reason = isDeadCross
+                    ? `${currentTimeframe}분봉 데드크로스(MA5 < MA20) 발생! 하락 추세 진입으로 리스크 관리가 필요합니다.`
+                    : `RSI 과매수 구간(${rsi.toFixed(1)})에서 하락 전환이 감지되었습니다.`;
+            } else if (!isUptrend || rsi > 68) {
+                signal = 'SELL';
+                label = '매도 추천';
+                reason = !isUptrend
+                    ? `단기 이평선이 중기 이평선 아래에 위치하며 하락 압력이 우세합니다. (RSI ${rsi.toFixed(1)})`
+                    : `단기 과열 구간(RSI ${rsi.toFixed(1)}) 도달로 분할 익절을 고려할 시점입니다.`;
+            }
+
+            return { signal, label, reason, ma5, ma20, rsi };
+        }
+
+        // 시뮬레이션 캔들 생성 (API CORS 차단 시 자동 대체용)
+        function generateMockCandles(basePrice, prevCandles = null) {
+            if (prevCandles && prevCandles.length > 0) {
+                const last = prevCandles[prevCandles.length - 1];
+                const changePct = (Math.random() - 0.495) * 0.009;
+                const next = Math.max(last * (1 + changePct), basePrice * 0.7);
+                return [...prevCandles.slice(1), next];
+            }
+            const candles = [];
+            let current = basePrice * (0.98 + Math.random() * 0.04);
+            for (let i = 0; i < 30; i++) {
+                const drift = (Math.random() - 0.49) * 0.012;
+                current = current * (1 + drift);
+                candles.push(current);
+            }
+            return candles;
+        }
+
+        // 업비트 공개 API에서 데이터 호출
+        async function fetchUpbitData() {
+            const refreshIcon = document.getElementById('refreshIcon');
+            refreshIcon.classList.add('animate-spin');
+
+            try {
+                const marketsParam = TOP_COINS.map(c => c.market).join(',');
+                const tickerRes = await fetch(`https://api.upbit.com/v1/ticker?markets=${marketsParam}`);
+                if (!tickerRes.ok) throw new Error('Upbit Ticker API 응답 오류');
+                const tickers = await tickerRes.json();
+
+                // 선택된 분봉 캔들 데이터 병렬 호출 (최근 30개)
+                const candlePromises = TOP_COINS.map(async (coin) => {
+                    const res = await fetch(`https://api.upbit.com/v1/candles/minutes/${currentTimeframe}?market=${coin.market}&count=30`);
+                    if (!res.ok) throw new Error('Candle API 오류');
+                    const data = await res.json();
+                    // 업비트는 최신순으로 주므로 과거->최신 순으로 역정렬
+                    return { market: coin.market, closes: data.reverse().map(d => d.trade_price) };
+                });
+
+                const candleResults = await Promise.all(candlePromises);
+                const candleMap = {};
+                candleResults.forEach(item => { candleMap[item.market] = item.closes; });
+
+                isSimulationMode = false;
+                updateConnectionBadge(true);
+
+                tickers.forEach(ticker => {
+                    const meta = TOP_COINS.find(c => c.market === ticker.market);
+                    const closes = candleMap[ticker.market] || [ticker.trade_price];
+                    const analysis = analyzeSignal(closes);
+
+                    processCoinUpdate(meta, ticker.trade_price, ticker.signed_change_rate * 100, closes, analysis);
+                });
+
+            } catch (err) {
+                // CORS 정책 등으로 직접 호출이 차단된 경우 부드럽게 시뮬레이션 모드로 전환
+                isSimulationMode = true;
+                updateConnectionBadge(false);
+
+                TOP_COINS.forEach(meta => {
+                    const existing = coinDataMap[meta.market];
+                    const closes = generateMockCandles(meta.fallbackPrice, existing ? existing.closes : null);
+                    const price = closes[closes.length - 1];
+                    const changeRate = ((price - meta.fallbackPrice) / meta.fallbackPrice) * 100;
+                    const analysis = analyzeSignal(closes);
+
+                    processCoinUpdate(meta, price, changeRate, closes, analysis);
+                });
+            } finally {
+                refreshIcon.classList.remove('animate-spin');
+                const now = new Date();
+                document.getElementById('lastUpdated').textContent = `최근 업데이트: ${now.toTimeString().split(' ')[0]}`;
+                renderUI();
+                if (selectedMarket && coinDataMap[selectedMarket]) {
+                    updateModalContent(selectedMarket);
+                }
+            }
+        }
+
+        // 코인 상태 업데이트 및 시그널 변경 로그 기록
+        function processCoinUpdate(meta, price, changeRate, closes, analysis) {
+            const oldPrice = prevPrices[meta.market];
+            const flash = oldPrice ? (price > oldPrice ? 'flash-up' : (price < oldPrice ? 'flash-down' : '')) : '';
+            prevPrices[meta.market] = price;
+
+            const oldSignal = prevSignals[meta.market];
+            if (oldSignal && oldSignal !== analysis.signal && (analysis.signal.includes('BUY') || analysis.signal.includes('SELL'))) {
+                addSignalLog(meta, analysis.label, price, analysis.signal);
+                if (notificationsEnabled && (analysis.signal === 'STRONG_BUY' || analysis.signal === 'STRONG_SELL')) {
+                    sendBrowserNotification(meta, analysis.label, price);
+                }
+            }
+            prevSignals[meta.market] = analysis.signal;
+
+            coinDataMap[meta.market] = {
+                ...meta,
+                price,
+                changeRate,
+                closes,
+                ...analysis,
+                flash
+            };
+        }
+
+        // 연결 상태 뱃지 업데이트
+        function updateConnectionBadge(isLive) {
+            const badge = document.getElementById('connectionBadge');
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            if (!badge || !dot || !text) return;
+
+            if (isLive) {
+                badge.className = 'flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/20';
+                dot.className = 'h-2 w-2 rounded-full bg-emerald-400 pulse-dot';
+                text.textContent = '업비트 실시간 연동';
+            } else {
+                badge.className = 'flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-400 border border-amber-500/20';
+                dot.className = 'h-2 w-2 rounded-full bg-amber-400';
+                text.textContent = '시뮬레이션 모드';
+            }
+        }
+
+        // 브라우저 알림 발송
+        function sendBrowserNotification(meta, label, price) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                new Notification(`[업비트 ${currentTimeframe}분봉] ${meta.name} ${label}`, {
+                    body: `현재가: ${formatKRW(price)} 원 (${meta.market})`,
+                    tag: meta.market
+                });
+            } catch (e) {
+                console.warn('알림 발송 실패:', e);
+            }
+        }
+
+        // 시그널 변경 로그 추가
+        function addSignalLog(meta, label, price, signalType) {
+            const logEl = document.getElementById('signalLog');
+            if (logEl.children.length === 1 && logEl.children[0].classList.contains('text-slate-500')) {
+                logEl.innerHTML = '';
+            }
+            const time = new Date().toTimeString().split(' ')[0];
+            const isBuy = signalType.includes('BUY');
+            const badgeClass = isBuy ? 'bg-upbit-up/20 text-upbit-up border-upbit-up/30' : 'bg-upbit-down/20 text-upbit-down border-upbit-down/30';
+
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between rounded-xl bg-slate-900/60 border border-upbit-border px-3 py-2';
+            row.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-500 font-mono text-[11px]">${time}</span>
+                    <span class="font-bold text-white">${meta.name} (${meta.symbol})</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${badgeClass}">${label} 전환</span>
+                </div>
+                <span class="font-mono text-slate-200">${formatKRW(price)} 원</span>
+            `;
+            logEl.prepend(row);
+            if (logEl.children.length > 20) logEl.removeChild(logEl.lastChild);
+        }
+
+        // 인라인 SVG 스파크라인(추세선) 생성
+        function createSparklineSVG(closes, isUp) {
+            if (!closes || closes.length < 2) return '';
+            const width = 90;
+            const height = 28;
+            const min = Math.min(...closes);
+            const max = Math.max(...closes);
+            const range = max - min || 1;
+            const points = closes.map((val, idx) => {
+                const x = (idx / (closes.length - 1)) * width;
+                const y = height - ((val - min) / range) * (height - 4) - 2;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+            const color = isUp ? '#d24f45' : '#1261c4';
+            return `<svg width="${width}" height="${height}" class="mx-auto overflow-visible"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${points}" /></svg>`;
+        }
+
+        // 메인 UI 렌더링
+        function renderUI() {
+            const tbody = document.getElementById('coinTableBody');
+            const coins = TOP_COINS.map(c => coinDataMap[c.market]).filter(Boolean);
+
+            // KPI 계산
+            let buyCnt = 0, sellCnt = 0, holdCnt = 0, rsiSum = 0;
+            coins.forEach(c => {
+                if (c.signal.includes('BUY')) buyCnt++;
+                else if (c.signal.includes('SELL')) sellCnt++;
+                else holdCnt++;
+                rsiSum += c.rsi;
+            });
+
+            document.getElementById('buyCount').textContent = buyCnt;
+            document.getElementById('sellCount').textContent = sellCnt;
+            document.getElementById('holdCount').textContent = holdCnt;
+
+            const avgRsi = coins.length ? (rsiSum / coins.length) : 50;
+            document.getElementById('avgRsi').textContent = avgRsi.toFixed(1);
+            const moodEl = document.getElementById('marketMood');
+            if (avgRsi >= 65) { moodEl.textContent = '과열 구간'; moodEl.className = 'text-xs font-medium text-upbit-up'; }
+            else if (avgRsi <= 35) { moodEl.textContent = '침체/반등 기대'; moodEl.className = 'text-xs font-medium text-upbit-down'; }
+            else { moodEl.textContent = '중립 흐름'; moodEl.className = 'text-xs font-medium text-slate-400'; }
+
+            // 필터링 적용
+            const filtered = coins.filter(c => {
+                if (currentFilter === 'ALL') return true;
+                if (currentFilter === 'BUY') return c.signal.includes('BUY');
+                if (currentFilter === 'SELL') return c.signal.includes('SELL');
+                return c.signal === 'HOLD';
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-xs text-slate-400">해당 조건에 맞는 종목이 현재 없습니다.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(c => {
+                const isUp = c.changeRate >= 0;
+                const priceColor = isUp ? 'text-upbit-up' : 'text-upbit-down';
+                const sign = isUp ? '+' : '';
+
+                let badgeStyle = 'bg-slate-800 text-slate-300 border-slate-700';
+                if (c.signal === 'STRONG_BUY') badgeStyle = 'bg-upbit-up text-white border-red-400 shadow-sm shadow-red-500/30';
+                else if (c.signal === 'BUY') badgeStyle = 'bg-upbit-up/15 text-upbit-up border-upbit-up/30';
+                else if (c.signal === 'STRONG_SELL') badgeStyle = 'bg-upbit-down text-white border-blue-400 shadow-sm shadow-blue-500/30';
+                else if (c.signal === 'SELL') badgeStyle = 'bg-upbit-down/15 text-upbit-down border-upbit-down/30';
+
+                return `
+                <tr onclick="openDetailModal('${c.market}')" class="hover:bg-slate-800/60 transition-colors cursor-pointer ${c.flash}">
+                    <td class="px-4 py-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 font-bold text-[11px] text-white border border-slate-700">
+                                ${c.symbol.slice(0, 3)}
+                            </div>
+                            <div>
+                                <div class="font-bold text-white text-sm">${c.name}</div>
+                                <div class="text-[11px] text-slate-400">${c.market}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3.5 text-right font-mono font-bold ${priceColor}">
+                        ${formatKRW(c.price)}
+                    </td>
+                    <td class="px-4 py-3.5 text-right font-mono text-xs font-semibold ${priceColor}">
+                        ${sign}${c.changeRate.toFixed(2)}%
+                    </td>
+                    <td class="px-4 py-3.5 text-center hidden md:table-cell">
+                        ${createSparklineSVG(c.closes, c.ma5 >= c.ma20)}
+                    </td>
+                    <td class="px-4 py-3.5 text-center hidden sm:table-cell">
+                        <span class="font-mono text-xs font-semibold ${c.rsi >= 70 ? 'text-upbit-up' : (c.rsi <= 30 ? 'text-upbit-down' : 'text-slate-300')}">
+                            ${c.rsi.toFixed(1)}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3.5 text-center">
+                        <span class="inline-flex items-center justify-center rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${badgeStyle}">
+                            ${c.label}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3.5 hidden lg:table-cell">
+                        <p class="text-xs text-slate-400 max-w-xs truncate" title="${c.reason}">${c.reason}</p>
+                    </td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        // 상세 모달 열기
+        function openDetailModal(market) {
+            selectedMarket = market;
+            const modal = document.getElementById('detailModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            updateModalContent(market);
+        }
+
+        // 모달 내용 및 차트 그리기
+        function updateModalContent(market) {
+            const c = coinDataMap[market];
+            if (!c) return;
+
+            document.getElementById('modalCoinName').textContent = `${c.name} (${c.market})`;
+            document.getElementById('modalPrice').textContent = `${formatKRW(c.price)} 원`;
+            document.getElementById('modalRsi').textContent = c.rsi.toFixed(1);
+            document.getElementById('modalMa5').textContent = formatKRW(c.ma5);
+            document.getElementById('modalMa20').textContent = formatKRW(c.ma20);
+            document.getElementById('modalReason').textContent = c.reason;
+
+            const badge = document.getElementById('modalSignalBadge');
+            badge.textContent = c.label;
+            if (c.signal.includes('BUY')) badge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-upbit-up text-white';
+            else if (c.signal.includes('SELL')) badge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-upbit-down text-white';
+            else badge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 text-slate-200';
+
+            drawDetailChart(c.closes);
+        }
+
+        // 캔버스 차트 렌더링 (가격 + MA5 + MA20)
+        function drawDetailChart(closes) {
+            const canvas = document.getElementById('detailChart');
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.clearRect(0, 0, w, h);
+
+            if (closes.length < 2) return;
+
+            const min = Math.min(...closes);
+            const max = Math.max(...closes);
+            const range = max - min || 1;
+            const padY = 12;
+
+            const getX = (i) => (i / (closes.length - 1)) * w;
+            const getY = (val) => h - padY - ((val - min) / range) * (h - padY * 2);
+
+            // 가격 선
+            ctx.beginPath();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            closes.forEach((v, i) => {
+                if (i === 0) ctx.moveTo(getX(i), getY(v));
+                else ctx.lineTo(getX(i), getY(v));
+            });
+            ctx.stroke();
+
+            // MA5 선
+            ctx.beginPath();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.5;
+            for (let i = 4; i < closes.length; i++) {
+                const ma = calculateMA(closes.slice(0, i + 1), 5);
+                if (i === 4) ctx.moveTo(getX(i), getY(ma));
+                else ctx.lineTo(getX(i), getY(ma));
+            }
+            ctx.stroke();
+
+            // MA20 선
+            ctx.beginPath();
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 1.5;
+            for (let i = 19; i < closes.length; i++) {
+                const ma = calculateMA(closes.slice(0, i + 1), 20);
+                if (i === 19) ctx.moveTo(getX(i), getY(ma));
+                else ctx.lineTo(getX(i), getY(ma));
+            }
+            ctx.stroke();
+        }
+
+        // 이벤트 리스너 등록
+        document.querySelectorAll('.tf-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tf-btn').forEach(b => {
+                    b.className = 'tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer';
+                });
+                btn.className = 'tf-btn active px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors cursor-pointer';
+                currentTimeframe = btn.dataset.tf;
+                prevSignals = {}; // 분봉 변경 시 중복 알림 방지 초기화
+                fetchUpbitData();
+            });
+        });
+
+        document.getElementById('notifToggleBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('notifToggleBtn');
+            const icon = document.getElementById('notifIcon');
+            const text = document.getElementById('notifText');
+
+            if (!notificationsEnabled) {
+                if ('Notification' in window && Notification.permission !== 'granted') {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') return;
+                }
+                notificationsEnabled = true;
+                btn.className = 'flex items-center gap-1.5 rounded-xl bg-blue-600/20 border border-blue-500/40 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-600/30 transition-colors cursor-pointer';
+                icon.setAttribute('data-lucide', 'bell-ring');
+                text.textContent = '알림 켜짐';
+
+                // 알림 연동 테스트 발송
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('Upbit Trend Pulse 알림 연동 완료', {
+                        body: `현재 ${currentTimeframe}분봉 기준으로 강력 매수/매도 시그널을 실시간 모니터링합니다.`
+                    });
+                }
+            } else {
+                notificationsEnabled = false;
+                btn.className = 'flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer';
+                icon.setAttribute('data-lucide', 'bell-off');
+                text.textContent = '알림 꺼짐';
+            }
+            lucide.createIcons();
+        });
+
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => {
+                    b.className = 'filter-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-upbit-card border border-upbit-border text-slate-300 hover:bg-slate-800 whitespace-nowrap cursor-pointer';
+                });
+                btn.className = 'filter-btn active rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-blue-600 text-white whitespace-nowrap cursor-pointer';
+                currentFilter = btn.dataset.filter;
+                renderUI();
+            });
+        });
+
+        document.getElementById('refreshBtn').addEventListener('click', fetchUpbitData);
+
+        document.getElementById('closeModalBtn').addEventListener('click', () => {
+            document.getElementById('detailModal').classList.add('hidden');
+            document.getElementById('detailModal').classList.remove('flex');
+            selectedMarket = null;
+        });
+
+        document.getElementById('detailModal').addEventListener('click', (e) => {
+            if (e.target.id === 'detailModal') {
+                e.target.classList.add('hidden');
+                e.target.classList.remove('flex');
+                selectedMarket = null;
+            }
+        });
+
+        document.getElementById('clearLogBtn').addEventListener('click', () => {
+            document.getElementById('signalLog').innerHTML = '<div class="text-slate-500 py-2">새로운 매수/매도 시그널이 포착되면 이곳에 표시됩니다.</div>';
+        });
+
+        // 자동 갱신 제어
+        function setupInterval() {
+            if (updateInterval) clearInterval(updateInterval);
+            updateInterval = setInterval(() => {
+                if (document.getElementById('autoUpdateToggle').checked) {
+                    fetchUpbitData();
+                }
+            }, 5000);
+        }
+
+        // 초기 실행
+        window.onload = () => {
+            // 동적 PWA 매니페스트 등록 (단일 파일 홈 화면 앱 지원)
+            const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%232563eb'/%3E%3Cpath d='M44 128L82 90L110 118L148 64' stroke='white' stroke-width='16' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='148' cy='64' r='10' fill='white'/%3E%3C/svg%3E";
+            const manifest = {
+                name: 'Upbit Trend Pulse',
+                short_name: 'Upbit Pulse',
+                description: '업비트 시가총액 상위 코인 실시간 추세 분석 및 매매 추천 앱',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#0b0e14',
+                theme_color: '#0b0e14',
+                icons: [
+                    { src: iconSvg, sizes: '192x192', type: 'image/svg+xml' },
+                    { src: iconSvg, sizes: '512x512', type: 'image/svg+xml' }
+                ]
+            };
+            const manifestEl = document.getElementById('pwa-manifest');
+            if (manifestEl) {
+                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+                manifestEl.setAttribute('href', URL.createObjectURL(blob));
+            }
+
+            fetchUpbitData();
+            setupInterval();
+        };
+    </script>
+</body>
+</html>
