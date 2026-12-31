@@ -90,7 +90,7 @@
                     <div>
                         <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
                             Upbit Trend Pulse
-                            <span class="hidden sm:inline-block rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-400 border border-blue-500/20">시총 TOP 10</span>
+                            <span class="hidden sm:inline-block rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-400 border border-blue-500/20">시총 TOP 5</span>
                         </h1>
                         <p class="text-[11px] text-slate-400 hidden sm:block">실시간 추세(MA/RSI) 기반 매수·매도 시그널 분석기</p>
                     </div>
@@ -179,7 +179,7 @@
         <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
                 <button data-filter="ALL" class="filter-btn active rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-blue-600 text-white whitespace-nowrap cursor-pointer">
-                    전체 보기 (10)
+                    전체 보기 (5)
                 </button>
                 <button data-filter="BUY" class="filter-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-all bg-upbit-card border border-upbit-border text-slate-300 hover:bg-slate-800 whitespace-nowrap cursor-pointer">
                     🔴 매수 시그널
@@ -313,20 +313,13 @@
 
     <script>
         // Lucide 아이콘 초기화
-        lucide.createIcons();
-
-        // 업비트 기준 시가총액 상위 10개 주요 코인 목록
+        // 시가총액 상위 5개 핵심 종목 (실시간 빗썸 공개 API 연동 - CORS 제한 없음)
         const TOP_COINS = [
-            { market: 'KRW-BTC', name: '비트코인', symbol: 'BTC', fallbackPrice: 138500000 },
-            { market: 'KRW-ETH', name: '이더리움', symbol: 'ETH', fallbackPrice: 4820000 },
-            { market: 'KRW-XRP', name: '리플', symbol: 'XRP', fallbackPrice: 3150 },
-            { market: 'KRW-SOL', name: '솔라나', symbol: 'SOL', fallbackPrice: 285000 },
-            { market: 'KRW-DOGE', name: '도지코인', symbol: 'DOGE', fallbackPrice: 520 },
-            { market: 'KRW-ADA', name: '에이다', symbol: 'ADA', fallbackPrice: 1280 },
-            { market: 'KRW-AVAX', name: '아발란체', symbol: 'AVAX', fallbackPrice: 58400 },
-            { market: 'KRW-TRX', name: '트론', symbol: 'TRX', fallbackPrice: 345 },
-            { market: 'KRW-SHIB', name: '시바이누', symbol: 'SHIB', fallbackPrice: 0.0365 },
-            { market: 'KRW-LINK', name: '체인링크', symbol: 'LINK', fallbackPrice: 34200 }
+            { market: 'BTC', name: '비트코인', symbol: 'BTC' },
+            { market: 'ETH', name: '이더리움', symbol: 'ETH' },
+            { market: 'XRP', name: '리플', symbol: 'XRP' },
+            { market: 'SOL', name: '솔라나', symbol: 'SOL' },
+            { market: 'DOGE', name: '도지코인', symbol: 'DOGE' }
         ];
 
         // 앱 상태 관리
@@ -336,7 +329,6 @@
         let currentFilter = 'ALL';
         let currentTimeframe = '5'; // 기본값: 5분봉
         let notificationsEnabled = false;
-        let isSimulationMode = false;
         let updateInterval = null;
         let selectedMarket = null;
 
@@ -418,82 +410,51 @@
             return { signal, label, reason, ma5, ma20, rsi };
         }
 
-        // 시뮬레이션 캔들 생성 (API CORS 차단 시 자동 대체용)
-        function generateMockCandles(basePrice, prevCandles = null) {
-            if (prevCandles && prevCandles.length > 0) {
-                const last = prevCandles[prevCandles.length - 1];
-                const changePct = (Math.random() - 0.495) * 0.009;
-                const next = Math.max(last * (1 + changePct), basePrice * 0.7);
-                return [...prevCandles.slice(1), next];
-            }
-            const candles = [];
-            let current = basePrice * (0.98 + Math.random() * 0.04);
-        // 업비트 공개 API에서 데이터 호출 (직접 호출 실패 시 다중 CORS 우회 프록시 자동 사용)
-        async function fetchWithCorsFallback(url) {
-            const urls = [
-                url,
-                `https://corsproxy.io/?${encodeURIComponent(url)}`,
-                `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
-            ];
-            for (const targetUrl of urls) {
-                try {
-                    const res = await fetch(targetUrl);
-                    if (res.ok) return await res.json();
-                } catch (e) {
-                    // 다음 우회 주소 시도
-                }
-            }
-            throw new Error('All fetch attempts failed');
-        }
-
-        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
+        // 실시간 빗썸 공개 API 데이터 호출 (CORS 제한 없음, 시뮬레이션 모드 제거)
         async function fetchUpbitData() {
             const refreshIcon = document.getElementById('refreshIcon');
             refreshIcon.classList.add('animate-spin');
 
+            const tfMap = { '1': '1m', '5': '5m', '15': '15m' };
+            const interval = tfMap[currentTimeframe] || '5m';
+
             try {
-                const marketsParam = TOP_COINS.map(c => c.market).join(',');
-                const tickers = await fetchWithCorsFallback(`https://api.upbit.com/v1/ticker?markets=${marketsParam}`);
+                // 현재가(Ticker) 전체 조회
+                const tickerRes = await fetch('https://api.bithumb.com/public/ticker/ALL_KRW');
+                if (!tickerRes.ok) throw new Error('Ticker API error');
+                const tickerJson = await tickerRes.json();
+                const tickerData = tickerJson.data;
 
-                // 업비트 초당 호출 제한(429) 방지를 위해 캔들 데이터를 순차 호출
-                const candleMap = {};
-                for (const coin of TOP_COINS) {
-                    try {
-                        const data = await fetchWithCorsFallback(`https://api.upbit.com/v1/candles/minutes/${currentTimeframe}?market=${coin.market}&count=30`);
-                        candleMap[coin.market] = data.reverse().map(d => d.trade_price);
-                    } catch (e) {
-                        // 개별 종목 캔들 실패 시 기존 데이터 유지
-                    }
-                    await sleep(120);
-                }
-
-                isSimulationMode = false;
-                updateConnectionBadge(true);
-
-                tickers.forEach(ticker => {
-                    const meta = TOP_COINS.find(c => c.market === ticker.market);
-                    const existing = coinDataMap[ticker.market];
-                    const closes = candleMap[ticker.market] || (existing ? existing.closes : [ticker.trade_price]);
-                    const analysis = analyzeSignal(closes);
-
-                    processCoinUpdate(meta, ticker.trade_price, ticker.signed_change_rate * 100, closes, analysis);
+                // 3개 종목 캔들 데이터 병렬 조회
+                const candlePromises = TOP_COINS.map(async (coin) => {
+                    const res = await fetch(`https://api.bithumb.com/public/candlestick/${coin.symbol}_KRW/${interval}`);
+                    if (!res.ok) throw new Error(`${coin.symbol} candle error`);
+                    const json = await res.json();
+                    // 빗썸 캔들 배열: [시간, 시가, 종가, 고가, 저가, 거래량]
+                    const closes = json.data.slice(-30).map(d => parseFloat(d[2]));
+                    return { market: coin.market, closes };
                 });
 
-            } catch (err) {
-                // CORS 정책 등으로 직접 호출이 차단된 경우 부드럽게 시뮬레이션 모드로 전환
-                isSimulationMode = true;
-                updateConnectionBadge(false);
+                const candleResults = await Promise.all(candlePromises);
+                const candleMap = {};
+                candleResults.forEach(item => { candleMap[item.market] = item.closes; });
+
+                updateConnectionBadge(true);
 
                 TOP_COINS.forEach(meta => {
-                    const existing = coinDataMap[meta.market];
-                    const closes = generateMockCandles(meta.fallbackPrice, existing ? existing.closes : null);
-                    const price = closes[closes.length - 1];
-                    const changeRate = ((price - meta.fallbackPrice) / meta.fallbackPrice) * 100;
+                    const info = tickerData[meta.symbol];
+                    if (!info) return;
+                    const price = parseFloat(info.closing_price);
+                    const changeRate = parseFloat(info.fluctate_rate_24H);
+                    const closes = candleMap[meta.market] || [price];
                     const analysis = analyzeSignal(closes);
 
                     processCoinUpdate(meta, price, changeRate, closes, analysis);
                 });
+
+            } catch (err) {
+                console.error('실시간 시세 연동 실패:', err);
+                updateConnectionBadge(false);
             } finally {
                 refreshIcon.classList.remove('animate-spin');
                 const now = new Date();
@@ -540,11 +501,11 @@
             if (isLive) {
                 badge.className = 'flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/20';
                 dot.className = 'h-2 w-2 rounded-full bg-emerald-400 pulse-dot';
-                text.textContent = '업비트 실시간 연동';
+                text.textContent = '실시간 연동 중';
             } else {
-                badge.className = 'flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-400 border border-amber-500/20';
-                dot.className = 'h-2 w-2 rounded-full bg-amber-400';
-                text.textContent = '시뮬레이션 모드';
+                badge.className = 'flex items-center gap-1.5 rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400 border border-red-500/20';
+                dot.className = 'h-2 w-2 rounded-full bg-red-400';
+                text.textContent = '연동 실패 (재시도 중)';
             }
         }
 
