@@ -103,12 +103,12 @@
                         <span id="statusText">업비트 연동 중</span>
                     </div>
 
-                    <button id="notifToggleBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer" title="강력 매수/매도 브라우저 알림 받기">
+                    <button id="notifToggleBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer shrink-0" title="강력 매수/매도 브라우저 알림 받기">
                         <i data-lucide="bell-off" class="h-3.5 w-3.5" id="notifIcon"></i>
-                        <span class="hidden sm:inline" id="notifText">알림 꺼짐</span>
+                        <span id="notifText">알림 꺼짐</span>
                     </button>
                     
-                    <button id="refreshBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer">
+                    <button id="refreshBtn" class="flex items-center gap-1.5 rounded-xl bg-upbit-card border border-upbit-border px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer shrink-0">
                         <i data-lucide="refresh-cw" class="h-3.5 w-3.5" id="refreshIcon"></i>
                         <span class="hidden sm:inline">새로고침</span>
                     </button>
@@ -427,6 +427,15 @@
                 return [...prevCandles.slice(1), next];
             }
             const candles = [];
+            let current = basePrice * (0.98 + Math.random() * 0.04);
+            for (let i = 0; i < 30; i++) {
+                const changePct = (Math.random() - 0.495) * 0.01;
+                current = Math.max(current * (1 + changePct), basePrice * 0.7);
+                candles.push(current);
+            }
+            return candles;
+        }
+
         // 업비트 공개 API에서 데이터 호출 (직접 호출 실패 시 CORS 우회 프록시 자동 사용)
         async function fetchWithCorsFallback(url) {
             try {
