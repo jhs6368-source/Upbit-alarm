@@ -428,27 +428,25 @@
             }
             const candles = [];
             let current = basePrice * (0.98 + Math.random() * 0.04);
-            for (let i = 0; i < 30; i++) {
-                const changePct = (Math.random() - 0.495) * 0.01;
-                current = Math.max(current * (1 + changePct), basePrice * 0.7);
-                candles.push(current);
+        // 업비트 공개 API에서 데이터 호출 (직접 호출 실패 시 다중 CORS 우회 프록시 자동 사용)
+        async function fetchWithCorsFallback(url) {
+            const urls = [
+                url,
+                `https://corsproxy.io/?${encodeURIComponent(url)}`,
+                `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+            ];
+            for (const targetUrl of urls) {
+                try {
+                    const res = await fetch(targetUrl);
+                    if (res.ok) return await res.json();
+                } catch (e) {
+                    // 다음 우회 주소 시도
+                }
             }
-            return candles;
+            throw new Error('All fetch attempts failed');
         }
 
-        // 업비트 공개 API에서 데이터 호출 (직접 호출 실패 시 CORS 우회 프록시 자동 사용)
-        async function fetchWithCorsFallback(url) {
-            try {
-                const directRes = await fetch(url);
-                if (directRes.ok) return await directRes.json();
-                throw new Error('Direct fetch failed');
-            } catch (e) {
-                const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(url)}`;
-                const proxyRes = await fetch(proxyUrl);
-                if (!proxyRes.ok) throw new Error('Proxy fetch failed');
-                return await proxyRes.json();
-            }
-        }
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
         async function fetchUpbitData() {
             const refreshIcon = document.getElementById('refreshIcon');
@@ -458,23 +456,25 @@
                 const marketsParam = TOP_COINS.map(c => c.market).join(',');
                 const tickers = await fetchWithCorsFallback(`https://api.upbit.com/v1/ticker?markets=${marketsParam}`);
 
-                // 선택된 분봉 캔들 데이터 병렬 호출 (최근 30개)
-                const candlePromises = TOP_COINS.map(async (coin) => {
-                    const data = await fetchWithCorsFallback(`https://api.upbit.com/v1/candles/minutes/${currentTimeframe}?market=${coin.market}&count=30`);
-                    // 업비트는 최신순으로 주므로 과거->최신 순으로 역정렬
-                    return { market: coin.market, closes: data.reverse().map(d => d.trade_price) };
-                });
-
-                const candleResults = await Promise.all(candlePromises);
+                // 업비트 초당 호출 제한(429) 방지를 위해 캔들 데이터를 순차 호출
                 const candleMap = {};
-                candleResults.forEach(item => { candleMap[item.market] = item.closes; });
+                for (const coin of TOP_COINS) {
+                    try {
+                        const data = await fetchWithCorsFallback(`https://api.upbit.com/v1/candles/minutes/${currentTimeframe}?market=${coin.market}&count=30`);
+                        candleMap[coin.market] = data.reverse().map(d => d.trade_price);
+                    } catch (e) {
+                        // 개별 종목 캔들 실패 시 기존 데이터 유지
+                    }
+                    await sleep(120);
+                }
 
                 isSimulationMode = false;
                 updateConnectionBadge(true);
 
                 tickers.forEach(ticker => {
                     const meta = TOP_COINS.find(c => c.market === ticker.market);
-                    const closes = candleMap[ticker.market] || [ticker.trade_price];
+                    const existing = coinDataMap[ticker.market];
+                    const closes = candleMap[ticker.market] || (existing ? existing.closes : [ticker.trade_price]);
                     const analysis = analyzeSignal(closes);
 
                     processCoinUpdate(meta, ticker.trade_price, ticker.signed_change_rate * 100, closes, analysis);
